@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    * { margin: 0; padding: 0; }
+    body { background: #000; overflow: hidden; }
+
+    #ui {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(0,0,0,0.5);
+      padding: 10px 20px;
+      border-radius: 20px;
+      color: white;
+      font-family: monospace;
+      font-size: 13px;
+    }
+
+    #fovSlider {
+      width: 200px;
+      accent-color: white;
+    }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <span>FOV</span>
+    <input type="range" id="fovSlider" min="10" max="120" value="50" step="1">
+    <span id="fovValue">50°</span>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.002;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+
+    // 슬라이더 연결
+    const fovSlider = document.getElementById('fovSlider');
+    const fovValue = document.getElementById('fovValue');
+
+    const loader = new GLTFLoader();
+    loader.load('world2.glb', (gltf) => {
+
+      scene.add(gltf.scene);
+
+      const camera = gltf.cameras[0];
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+
+// 변환 함수 (35mm 풀프레임 기준)
+function mmToFov(mm) {
+  return 2 * Math.atan(18 / mm) * (180 / Math.PI);
+}
+function fovToMm(fov) {
+  return 18 / Math.tan((fov / 2) * (Math.PI / 180));
+}
+
+// 슬라이더 초기값
+fovSlider.value = Math.round(fovToMm(camera.fov));
+fovValue.textContent = Math.round(fovToMm(camera.fov)) + 'mm';
+
+// 슬라이더 이벤트
+fovSlider.addEventListener('input', () => {
+  camera.fov = mmToFov(parseFloat(fovSlider.value));
+  camera.updateProjectionMatrix();
+  fovValue.textContent = fovSlider.value + 'mm';
+});
+
+      const mixer = new THREE.AnimationMixer(gltf.scene);
+      gltf.animations.forEach(clip => mixer.clipAction(clip).play());
+
+      const clock = new THREE.Clock();
+      let time = 0;
+      const bobSpeed = 18.0;
+      const bobAmount = 0.04;
+      const rollAmount = 0.015;
+      let baseY = null;
+      let prevRoll = 0;
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const delta = clock.getDelta();
+        mixer.update(delta);
+        time += delta;
+
+        if (baseY === null) baseY = camera.position.y;
+        camera.position.y = baseY + Math.sin(time * bobSpeed) * bobAmount;
+
+        const newRoll = Math.sin(time * bobSpeed * 0.5) * rollAmount;
+        camera.rotation.z += newRoll - prevRoll;
+        prevRoll = newRoll;
+
+        renderer.render(scene, camera);
+      }
+      animate();
+
+    }, undefined, (error) => {
+      console.error('glb 로드 실패:', error);
+    });
+
+  </script>
+</body>
+</html>
